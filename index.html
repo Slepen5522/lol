@@ -38,7 +38,7 @@ button{cursor:pointer}button.go{background:var(--teal);border-color:var(--teal);
 <section id="g" hidden><p>Отмечайте события. Первый, кто собрал линию из четырёх, выбирает остальным чемпионов.</p><div id="grid"></div><p id="win"></p><div class="row"><button id="new">Новое поле</button></div></section>
 <p class="info">Фанатский проект, не связан с Riot Games и не одобрен ею. Картинки и данные: Riot Data Dragon.</p>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 let rnd=Math.random,peer,host,guests=[];
 const seeded=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},seed=()=>Math.random()*2**31|0;
@@ -123,13 +123,16 @@ const known=[...document.querySelectorAll('.pl')].map(x=>x.value),chosen=d.ids.m
 if(!d.names.every(n=>known.includes(n))||!d.roles.every(r=>lanes[r])||chosen.includes(undefined))return;
 last={names:d.names,roles:d.roles,chosen,bans:d.bans,seeds:d.seeds.map(Number),style:d.style,used:new Set(chosen)};show()}
 const say=t=>$('#room').textContent=t;
-function room(code){if(!window.Peer)return say('Нет связи, проверьте интернет.');if(peer)peer.destroy();guests=[];host=null;
-const id=code||Math.random().toString(36).slice(2,8);say('Подключаюсь…');peer=code?new Peer():new Peer('slepen-rift-'+id);
-peer.on('error',()=>say('Не получилось. Проверьте код и попробуйте снова.'));
-peer.on('open',()=>{if(!code){say('Код комнаты: '+id+'. Скиньте его другу.');return}
-host=peer.connect('slepen-rift-'+id);host.on('open',()=>say('Вы в комнате '+id));host.on('data',apply);host.on('close',()=>{host=null;say('Связь с комнатой потеряна.')})});
-peer.on('connection',c=>{guests.push(c);c.on('open',()=>{if(last)c.send(state())});
-c.on('data',m=>{if(!$('#roll').disabled&&(m.r===null||(last&&last.chosen[m.r])))roll(m.r===null?undefined:m.r)})})}
+function room(code){if(!window.mqtt)return say('Нет связи, обновите страницу.');if(peer)peer.end(true);host=null;guests=[];
+const id=code||Math.random().toString(36).slice(2,8),t='slepen-rift/'+id;say('Подключаюсь…');
+const c=peer=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{connectTimeout:8000});let got=false,wait;
+c.on('error',()=>say('Ошибка связи, попробуйте ещё раз.'));
+c.on('offline',()=>say('Сервер не отвечает, пробую снова… Попробуйте выключить VPN.'));
+c.on('connect',()=>c.subscribe(t+(code?'/state':'/req'),{qos:1},e=>{if(e)return say('Не получилось, попробуйте ещё раз.');
+if(!code){guests=[{open:true,send:d=>c.publish(t+'/state',JSON.stringify(d),{qos:1,retain:true})}];say('Код комнаты: '+id+'. Скиньте его другу.');send()}
+else{host={send:m=>c.publish(t+'/req',JSON.stringify(m),{qos:1})};say('Жду комнату '+id+'…');clearTimeout(wait);wait=setTimeout(()=>{if(!got)say('Билдов пока нет: проверьте код и пусть друг нажмёт «Крутить билды».')},6000)}}));
+c.on('message',(_,raw)=>{try{const d=JSON.parse(raw);if(code){got=true;say('Вы в комнате '+id);apply(d)}
+else if(!$('#roll').disabled&&(d.r===null||(last&&last.chosen[d.r])))roll(d.r===null?undefined:d.r)}catch(e){}})}
 const getNames=()=>[...document.querySelectorAll('.pl:checked')].map(x=>x.value);
 const team=['Всем взять чемпионов с крюками или притяжениями','Ходить всей пати вместе первые 10 минут после лайнинга','Все ульты только после обратного отсчёта вслух','Общается только один, остальные пингами','Одинаковые ключевые руны у всех','Украсть вместе вражеский бафф','Забрать дракона только своей пати плюс лесник','Каждый покупает первый предмет, который выбрал сосед','Устроить засаду всей пати в кустах и получить килл','Поменяться ролями друг с другом'];
 const secr=['Получи килл под вражеской башней','Отдай другу 3 килла, не объясняя почему','Похвали друга 5 раз за игру','Поставь 15 вардов','Первым начни 3 драки','Незаметно вставь слово «пельмени» в разговор 5 раз','Станцуй после 3 драк','Спаси друга щитом, контролем или собой'];
