@@ -63,8 +63,80 @@ $old | ForEach-Object {$_} | Where-Object {$_.name -eq '${JSON.parse(json).name}
 $r='${json}' | curl.exe -sk -u $auth -H "Content-Type: application/json" -d "@-" $url
 if("$r" -match '"id"'){Write-Host 'Runes imported!'}else{Write-Host "Failed (free a rune page slot): $r"}}
 `;return {icons:[...runes4,...two],shards:shards.map(i=>sn[i])}}
-function order(d){const m=mix([0,1,2]),k='QWE',seq=[0,1,2,0,0,3,0,1,0,1,3,1,1,2,2,3,2,2];
+let coach=[],plans=[];
+function order(d,slot){const m=mix([0,1,2]),k='QWE',seq=[0,1,2,0,0,3,0,1,0,1,3,1,1,2,2,3,2,2];
+const plan=seq.map(x=>x==3?'R':k[m[x]]).join('');plans[slot]=m.map(j=>k[j]).join('>');
+const q=t=>String(t).replace(/['\u2018\u2019\u201a\u201b]/g,"''"),friends=last.names.filter((_,i)=>i!=slot);
+coach[slot]=`$plan='${plan}'
+$nick='${q(last.names[slot])}'
+$champ='${q(d.name)}'
+$friend=Get-Random -InputObject @(${(friends.length?friends:['Чат']).map(n=>`'${q(n)}'`).join(',')})
+$v=New-Object -ComObject SAPI.SpVoice
+$ru=$v.GetVoices('Language=419')
+if($ru.Count){$v.Voice=$ru.Item(0)}else{Write-Host 'Русский голос не найден. Добавьте его: Параметры - Время и язык - Речь - Добавить голоса.'}
+$say=@{Q='кью';W='дабл ю';E='и';R='ульту'}
+$jokes=@(
+"$nick, это не подсказка, это спасательный круг.",
+"$nick, ты опять забыл прокачаться? Чат всё видел.",
+"$friend уже качнул не то. Не повторяй.",
+"$champ смотрит на тебя и тихо вздыхает.",
+"Скилл ишью лечится прокачкой. Но не всегда.",
+"Это база. Не та, на которую надо отступать.",
+"Чат, ставим плюсик, если он нажмёт не туда.",
+"Гениальный план: нажать кнопку. Справишься?",
+"Где-то один миньон гордится тобой.",
+"По секретным данным, барон боится людей с прокачанными скиллами.",
+"Холодильник одобряет этот выбор.",
+"$champ просил передать, что он не виноват.",
+"$friend, отвернись, тут происходит великое.",
+"Клип века отменяется, если не прокачаешься.",
+"Пингани себя вопросиком, заслужил.",
+"Лесник не пришёл, зато пришёл новый уровень.")
+$ult=@(
+"Ульта! $nick, только не в пустой куст.",
+"$champ получил ульту. Чат, готовим клипы.",
+"Ульта готова. Ждём, как она улетит в молоко.",
+"$friend, отойди, сейчас будет кино. Возможно, комедия.")
+Write-Host 'Жду начала игры... (Ctrl+C чтобы остановить)'
+$last=0
+$seen=$false
+while($true){
+$p=$null
+try{$p=curl.exe -sk --max-time 2 https://127.0.0.1:2999/liveclientdata/activeplayer | ConvertFrom-Json}catch{}
+if($p.level){
+$seen=$true
+if($p.level -gt $last){
+$now=[Math]::Min([int]$p.level,18)
+$key=$plan[$now-1]
+$joke=''
+if($now % 2 -eq 0 -or $key -eq 'R'){$joke=if($key -eq 'R'){Get-Random -InputObject $ult}else{Get-Random -InputObject $jokes}}
+Write-Host "Уровень $now -> $key. $joke   (всё: $($plan.Substring(0,$now)))"
+$name=$say["$key"]
+if($ru.Count){$null=$v.Speak("Уровень $now. Качай $name. $joke")}else{$null=$v.Speak("Level $now. Take $key")}
+$last=$p.level}
+}elseif($seen){break}
+Start-Sleep 2}
+`;
 return `<div>Что максить</div><div class="ic" style="align-items:center">${m.map((j,i)=>img(V+'/img/spell/'+d.spells[j].image.full,d.spells[j].name)+` ${i+1}. ${k[j]}`).join(' → ')}</div><div style="display:grid;grid-template-columns:repeat(9,1fr);gap:3px;text-align:center;font-size:12px;margin-bottom:8px">${seq.map((x,l)=>`<span style="border:1px solid #c8aa6e">${l+1}<br><b>${x==3?'R':k[m[x]]}</b></span>`).join('')}</div>`}
+function itemScript(who,c,lane,build,plan){const title='Roulette '+who.replace(/[^\w ]/g,''),block=(type,ids)=>({type,items:ids.map(id=>({id:String(id),count:1}))});
+const set=JSON.stringify({title,type:'custom',map:'any',mode:'any',associatedChampions:[+c.key],associatedMaps:[11],sortrank:0,startedFrom:'blank',preferredItemSlots:[],uid:'00000000-0000-4000-8000-'+String(Date.now()).slice(-12),blocks:[block('Start',[...(lane=='Саппорт'?[3865]:[]),...(lane=='Лес'?[1102]:[]),2003]),block('Skills max '+plan+' | Build left to right',build.map(x=>x.id))]});
+return `if($c){
+$base="https://127.0.0.1:$port"
+$me=curl.exe -sk -u $auth "$base/lol-summoner/v1/current-summoner" | ConvertFrom-Json
+$sets="$base/lol-item-sets/v1/item-sets/$($me.summonerId)/sets"
+$file="$env:TEMP\\roulette-items.json"
+Remove-Item $file -ErrorAction SilentlyContinue
+curl.exe -skf -u $auth -o $file $sets
+if($me.summonerId -and (Test-Path $file)){
+Copy-Item $file "$env:TEMP\\item-sets-backup.json"
+$data=[IO.File]::ReadAllText($file) | ConvertFrom-Json
+$new='${set}' | ConvertFrom-Json
+$data.itemSets=@(@($data.itemSets | Where-Object {$_ -and $_.title -ne '${title}'}) + $new)
+[IO.File]::WriteAllText($file,($data | ConvertTo-Json -Depth 20))
+curl.exe -skf -u $auth -X PUT -H "Content-Type: application/json" --data-binary "@$file" $sets
+if($LASTEXITCODE -eq 0){Write-Host 'Items imported!'}else{Write-Host 'Items failed'}
+}else{Write-Host 'Items failed: cannot read your item sets'}}
+`}
 const D='https://ddragon.leagueoflegends.com/';let V,champs,items,boots,spells,support;
 const get=u=>fetch(D+u).then(r=>{if(!r.ok)throw 0;return r.json()});
 const clean=s=>s.replace(/<br\s*\/?>/g,' ').replace(/<[^>]+>/g,'').replace(/"/g,'&quot;');
@@ -73,7 +145,7 @@ async function init(){try{
 V=(await get('api/versions.json'))[0];const p=`cdn/${V}/data/ru_RU/`;
 const [c,i,s,r]=await Promise.all(['champion','item','summoner','runesReforged'].map(f=>get(p+f+'.json')));
 champs=Object.values(c.data);
-const all=Object.entries(i.data).filter(([id,x])=>+id<100000&&x.maps['11']&&x.gold.purchasable&&x.inStore!==false&&!x.requiredChampion&&!x.requiredAlly).map(e=>e[1]);
+const all=Object.entries(i.data).filter(([id,x])=>+id<100000&&x.maps['11']&&x.gold.purchasable&&x.inStore!==false&&!x.requiredChampion&&!x.requiredAlly).map(([id,x])=>({...x,id}));
 const uniq=a=>[...new Map(a.map(x=>[x.name,x])).values()];
 items=uniq(all.filter(x=>x.gold.total>=2200&&!(x.into||[]).length&&!x.tags.includes('Boots')));
 boots=uniq(all.filter(x=>x.tags.includes('Boots')&&(x.from||[]).includes('1001')));
@@ -105,13 +177,14 @@ const jungle=spells.find(x=>x.id=='SummonerSmite'),flash=spells.find(x=>x.id=='S
 const quest=lane=='Саппорт'&&support.length?[pick(support)]:[];
 const page=makePage(names[k],k),cand=pick(bans[lane].filter(id=>!chosen.some(y=>y.id==id))),banId=last.bans[k]=last.bans[k]||cand,ban=champs.find(x=>x.id==banId),boot=c.id=='Cassiopeia'?[]:[pick(boots)];
 const skills=[[d.passive,'P','passive'],...d.spells.map((x,j)=>[x,'QWER'[j],'spell'])];
+const skillsHtml=order(d,k),build=[...quest,...boot,...mix(pool).slice(0,6-boot.length-quest.length)];pages[k]+=itemScript(names[k],c,lane,build,plans[k]);
 return `<article class="hero"><div class="splash" style="background-image:url(${D}cdn/img/champion/splash/${c.id}_0.jpg)"><div><h2>${c.name}</h2>${names[k]}: ${lane}</div></div><div class="in">
-Предметы<div class="ic">${[...quest,...boot,...mix(pool).slice(0,6-boot.length-quest.length)].map(x=>img(V+'/img/item/'+x.image.full,x.name)).join('')}</div>
+Предметы<div class="ic">${build.map(x=>img(V+'/img/item/'+x.image.full,x.name)).join('')}</div>
 Заклинания<div class="ic">${sp.map(x=>img(V+'/img/spell/'+x.image.full,x.name)).join('')}</div>
-Руны<div class="ic">${page.icons.map(x=>img('img/'+x.icon,x.name)).join('')}</div><p>Осколки: ${page.shards.join(' · ')}</p><button class="go" data-r="${k}">Скопировать руны</button> <button data-x="${k}">Бурмалда</button>
+Руны<div class="ic">${page.icons.map(x=>img('img/'+x.icon,x.name)).join('')}</div><p>Осколки: ${page.shards.join(' · ')}</p><button class="go" data-r="${k}">Скопировать руны и билд</button> <button data-s="${k}">Голосовая прокачка</button> <button data-x="${k}">Бурмалда</button>
 <div class="ic" style="align-items:center">Забаньте: ${img(V+'/img/champion/'+ban.image.full,ban.name)} ${ban.name}</div>
 Умения (нажмите, чтобы прочитать)<div class="ic">${skills.map(([x,key,dir])=>`<button data-i="${clean(key+': '+x.name+'. '+x.description)}">${img(V+'/img/'+dir+'/'+x.image.full,x.name)}<b>${key}</b></button>`).join('')}</div>
-${order(d)}<p class="info"></p></div></article>`});
+${skillsHtml}<p class="info"></p></div></article>`});
 rnd=Math.random;
 if(re==null)$('#out').innerHTML=html.join('');else $('#out').children[re].outerHTML=html[re]}
 catch(e){$('#load').textContent='Не получилось загрузить умения, нажмите ещё раз.'}
@@ -149,6 +222,7 @@ if(b.id=='make')room();
 if(b.id=='join'&&$('#code').value.trim())room($('#code').value.trim().toLowerCase());
 if(b.dataset.x){if(host)host.send({r:+b.dataset.x});else if(!$('#roll').disabled)roll(+b.dataset.x)}
 if(b.dataset.r){const t=pages[b.dataset.r];navigator.clipboard.writeText(t).then(()=>b.textContent='Скопировано, вставьте в PowerShell',()=>prompt('Скопируйте вручную',t))}
+if(b.dataset.s){const t=coach[b.dataset.s];navigator.clipboard.writeText(t).then(()=>b.textContent='Скопировано, вставьте в PowerShell',()=>prompt('Скопируйте вручную',t))}
 if(b.dataset.i)b.closest('.in').querySelector('.info').textContent=b.dataset.i;
 if(b.dataset.p){sc[b.dataset.p]=(sc[b.dataset.p]||0)+1;score()}
 if(b.dataset.m){const open=b.textContent.endsWith('открыть');b.textContent=b.dataset.n+': '+(open?b.dataset.m:'открыть')}
