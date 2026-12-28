@@ -66,57 +66,7 @@ if("$r" -match '"id"'){Write-Host 'Runes imported!'}else{Write-Host "Failed (fre
 let coach=[],plans=[];
 function order(d,slot){const m=mix([0,1,2]),k='QWE',seq=[0,1,2,0,0,3,0,1,0,1,3,1,1,2,2,3,2,2];
 const plan=seq.map(x=>x==3?'R':k[m[x]]).join('');plans[slot]=m.map(j=>k[j]).join('>');
-const q=t=>String(t).replace(/['\u2018\u2019\u201a\u201b]/g,"''"),friends=last.names.filter((_,i)=>i!=slot);
-coach[slot]=`$plan='${plan}'
-$nick='${q(last.names[slot])}'
-$champ='${q(d.name)}'
-$friend=Get-Random -InputObject @(${(friends.length?friends:['Чат']).map(n=>`'${q(n)}'`).join(',')})
-$v=New-Object -ComObject SAPI.SpVoice
-$ru=$v.GetVoices('Language=419')
-if($ru.Count){$v.Voice=$ru.Item(0)}else{Write-Host 'Русский голос не найден. Добавьте его: Параметры - Время и язык - Речь - Добавить голоса.'}
-$say=@{Q='кью';W='дабл ю';E='и';R='ульту'}
-$jokes=@(
-"$nick, это не подсказка, это спасательный круг.",
-"$nick, ты опять забыл прокачаться? Чат всё видел.",
-"$friend уже качнул не то. Не повторяй.",
-"$champ смотрит на тебя и тихо вздыхает.",
-"Скилл ишью лечится прокачкой. Но не всегда.",
-"Это база. Не та, на которую надо отступать.",
-"Чат, ставим плюсик, если он нажмёт не туда.",
-"Гениальный план: нажать кнопку. Справишься?",
-"Где-то один миньон гордится тобой.",
-"По секретным данным, барон боится людей с прокачанными скиллами.",
-"Холодильник одобряет этот выбор.",
-"$champ просил передать, что он не виноват.",
-"$friend, отвернись, тут происходит великое.",
-"Клип века отменяется, если не прокачаешься.",
-"Пингани себя вопросиком, заслужил.",
-"Лесник не пришёл, зато пришёл новый уровень.")
-$ult=@(
-"Ульта! $nick, только не в пустой куст.",
-"$champ получил ульту. Чат, готовим клипы.",
-"Ульта готова. Ждём, как она улетит в молоко.",
-"$friend, отойди, сейчас будет кино. Возможно, комедия.")
-Write-Host 'Жду начала игры... (Ctrl+C чтобы остановить)'
-$last=0
-$seen=$false
-while($true){
-$p=$null
-try{$p=curl.exe -sk --max-time 2 https://127.0.0.1:2999/liveclientdata/activeplayer | ConvertFrom-Json}catch{}
-if($p.level){
-$seen=$true
-if($p.level -gt $last){
-$now=[Math]::Min([int]$p.level,18)
-$key=$plan[$now-1]
-$joke=''
-if($now % 2 -eq 0 -or $key -eq 'R'){$joke=if($key -eq 'R'){Get-Random -InputObject $ult}else{Get-Random -InputObject $jokes}}
-Write-Host "Уровень $now -> $key. $joke   (всё: $($plan.Substring(0,$now)))"
-$name=$say["$key"]
-if($ru.Count){$null=$v.Speak("Уровень $now. Качай $name. $joke")}else{$null=$v.Speak("Level $now. Take $key")}
-$last=$p.level}
-}elseif($seen){break}
-Start-Sleep 2}
-`;
+coach[slot]=['ROULETTE',plan,d.name,last.names[slot]].join('|');
 return `<div>Что максить</div><div class="ic" style="align-items:center">${m.map((j,i)=>img(V+'/img/spell/'+d.spells[j].image.full,d.spells[j].name)+` ${i+1}. ${k[j]}`).join(' → ')}</div><div style="display:grid;grid-template-columns:repeat(9,1fr);gap:3px;text-align:center;font-size:12px;margin-bottom:8px">${seq.map((x,l)=>`<span style="border:1px solid #c8aa6e">${l+1}<br><b>${x==3?'R':k[m[x]]}</b></span>`).join('')}</div>`}
 function itemScript(who,c,lane,build,plan){const title='Roulette '+who.replace(/[^\w ]/g,''),block=(type,ids)=>({type,items:ids.map(id=>({id:String(id),count:1}))});
 const set=JSON.stringify({title,type:'custom',map:'any',mode:'any',associatedChampions:[+c.key],associatedMaps:[11],sortrank:0,startedFrom:'blank',preferredItemSlots:[],uid:'00000000-0000-4000-8000-'+String(Date.now()).slice(-12),blocks:[block('Start',[...(lane=='Саппорт'?[3865]:[]),...(lane=='Лес'?[1102]:[]),2003]),block('Skills max '+plan+' | Build left to right',build.map(x=>x.id))]});
@@ -181,7 +131,7 @@ const skillsHtml=order(d,k),build=[...quest,...boot,...mix(pool).slice(0,6-boot.
 return `<article class="hero"><div class="splash" style="background-image:url(${D}cdn/img/champion/splash/${c.id}_0.jpg)"><div><h2>${c.name}</h2>${names[k]}: ${lane}</div></div><div class="in">
 Предметы<div class="ic">${build.map(x=>img(V+'/img/item/'+x.image.full,x.name)).join('')}</div>
 Заклинания<div class="ic">${sp.map(x=>img(V+'/img/spell/'+x.image.full,x.name)).join('')}</div>
-Руны<div class="ic">${page.icons.map(x=>img('img/'+x.icon,x.name)).join('')}</div><p>Осколки: ${page.shards.join(' · ')}</p><button class="go" data-r="${k}">Скопировать руны и билд</button> <button data-s="${k}">Голосовая прокачка</button> <button data-x="${k}">Бурмалда</button>
+Руны<div class="ic">${page.icons.map(x=>img('img/'+x.icon,x.name)).join('')}</div><p>Осколки: ${page.shards.join(' · ')}</p><button class="go" data-r="${k}">Скопировать руны и билд</button> <button data-s="${k}">План для голоса</button> <button data-x="${k}">Бурмалда</button>
 <div class="ic" style="align-items:center">Забаньте: ${img(V+'/img/champion/'+ban.image.full,ban.name)} ${ban.name}</div>
 Умения (нажмите, чтобы прочитать)<div class="ic">${skills.map(([x,key,dir])=>`<button data-i="${clean(key+': '+x.name+'. '+x.description)}">${img(V+'/img/'+dir+'/'+x.image.full,x.name)}<b>${key}</b></button>`).join('')}</div>
 ${skillsHtml}<p class="info"></p></div></article>`});
@@ -222,7 +172,7 @@ if(b.id=='make')room();
 if(b.id=='join'&&$('#code').value.trim())room($('#code').value.trim().toLowerCase());
 if(b.dataset.x){if(host)host.send({r:+b.dataset.x});else if(!$('#roll').disabled)roll(+b.dataset.x)}
 if(b.dataset.r){const t=pages[b.dataset.r];navigator.clipboard.writeText(t).then(()=>b.textContent='Скопировано, вставьте в PowerShell',()=>prompt('Скопируйте вручную',t))}
-if(b.dataset.s){const t=coach[b.dataset.s];navigator.clipboard.writeText(t).then(()=>b.textContent='Скопировано, вставьте в PowerShell',()=>prompt('Скопируйте вручную',t))}
+if(b.dataset.s){const t=coach[b.dataset.s];navigator.clipboard.writeText(t).then(()=>b.textContent='Скопировано, нажмите «Вставить план»',()=>prompt('Скопируйте вручную',t))}
 if(b.dataset.i)b.closest('.in').querySelector('.info').textContent=b.dataset.i;
 if(b.dataset.p){sc[b.dataset.p]=(sc[b.dataset.p]||0)+1;score()}
 if(b.dataset.m){const open=b.textContent.endsWith('открыть');b.textContent=b.dataset.n+': '+(open?b.dataset.m:'открыть')}
